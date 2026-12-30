@@ -50,13 +50,30 @@ func NewHistory(path string, maxSize int) (*History, error) {
 		cursor:   len(lines) - 1}, nil
 }
 
+func parseHistoryLines(data []byte) []string {
+	trimmed := strings.Trim(string(data), "\n")
+	if len(trimmed) == 0 {
+		return nil
+	}
+	return strings.Split(trimmed, "\n")
+}
+
 func (h *History) append(line string) error {
 	// We don't append empty lines
 	if len(line) == 0 {
 		return nil
 	}
 
-	lines := append(h.lines[:len(h.lines)-1], line)
+	// Another session may have updated the file since we read it
+	var lines []string
+	data, err := os.ReadFile(h.path)
+	if err == nil {
+		lines = parseHistoryLines(data)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+
+	lines = append(lines, line)
 	if len(lines) > h.maxSize {
 		lines = lines[len(lines)-h.maxSize:]
 	}

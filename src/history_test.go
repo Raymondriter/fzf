@@ -65,3 +65,58 @@ func TestHistory(t *testing.T) {
 		compare(maxHistory-1, "foobarbaz")
 	}
 }
+
+func TestHistoryPreservesInterveningWrites(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "fzf-history")
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := f.Name()
+	if _, err := f.WriteString("old\n"); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+
+	// Older session opens first
+	sessionA, err := NewHistory(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Two newer sessions save entries before sessionA finishes
+	sessionB, err := NewHistory(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessionB.append("one"); err != nil {
+		t.Fatal(err)
+	}
+
+	sessionC, err := NewHistory(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sessionC.append("two"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Older session now appends its entry
+	if err := sessionA.append("three"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reload and verify intervening entries were preserved
+	reloaded, err := NewHistory(path, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"one", "two", "three", ""}
+	if len(reloaded.lines) != len(want) {
+		t.Fatalf("Expected %v, got %v", want, reloaded.lines)
+	}
+	for i := range want {
+		if reloaded.lines[i] != want[i] {
+			t.Fatalf("Expected %v, got %v", want, reloaded.lines)
+		}
+	}
+}
